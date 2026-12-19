@@ -18,9 +18,30 @@ const ui = M_PLUS_Rounded_1c({
   display: "swap",
 });
 
+const SITE_URL = process.env.SITE_URL ?? "https://butanoshippo-online-stlclcpj5q-an.a.run.app";
+const TITLE = "ぶたのしっぽ オンライン";
+const DESCRIPTION = "めくって、そろえて、ブヒッ！ 友だちとオンラインで遊べるトランプゲーム「ぶたのしっぽ」。登録不要・無料、2〜6人で遊べます。";
+
 export const metadata: Metadata = {
-  title: "ぶたのしっぽ オンライン",
-  description: "めくって、そろえて、ブヒッ！ 友だちとオンラインで遊べるトランプゲーム「ぶたのしっぽ」",
+  // OGP 画像などを絶対 URL にするための基準
+  metadataBase: new URL(SITE_URL),
+  title: TITLE,
+  description: DESCRIPTION,
+  applicationName: TITLE,
+  appleWebApp: { title: "ぶたのしっぽ", capable: true, statusBarStyle: "black-translucent" },
+  openGraph: {
+    type: "website",
+    siteName: TITLE,
+    title: TITLE,
+    description: DESCRIPTION,
+    locale: "ja_JP",
+    url: "/",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: TITLE,
+    description: DESCRIPTION,
+  },
 };
 
 export const viewport: Viewport = {

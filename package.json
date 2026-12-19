@@ -8,7 +8,8 @@
     "start": "NODE_ENV=production tsx server.ts",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "test": "tsx src/game/engine.test.ts"
+    "test": "tsx src/game/engine.test.ts",
+    "gen:assets": "tsx scripts/gen-assets.tsx"
   },
   "dependencies": {
     "motion": "^15.0.3",
@@ -26,6 +27,7 @@
     "@types/react-dom": "^19",
     "eslint": "^10",
     "eslint-config-next": "16.5.3",
+    "puppeteer-core": "^26.3.0",
     "tailwindcss": "4.3.3",
     "typescript": "^5"
   }
