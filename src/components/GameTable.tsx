@@ -1,8 +1,8 @@
 "use client";
 import { AnimatePresence, motion, useAnimate } from "motion/react";
 import { useRouter } from "next/navigation";
-import { memo, useEffect, useMemo, useRef, useState } from "react";
-import { cardLabel } from "@/game/cards";
+import { memo, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { cardLabel, heatLevel, takeTier } from "@/game/cards";
 import { REACTIONS, type MatchReason, type PileCard, type PublicPlayer, type RoomView, type TailSlot } from "@/game/types";
 import { getSocket } from "@/lib/client";
 import { isMuted, setMuted, sfx, unlockAudio } from "@/lib/sound";
@@ -16,6 +16,16 @@ const EASE = [0.22, 0.9, 0.25, 1] as const;
 
 type Pos = { x: number; y: number };
 type ExitTarget = (Pos & { n: number }) | null;
+
+const HEAT_LABEL = ["", "", "🔥", "🔥🔥 アツい…", "💣 爆発寸前！"] as const;
+const TIER_TEXT = ["ブヒッ！", "ブヒィッ！！", "大爆発！！", "伝説のブタ！！！"] as const;
+const TIER_LABEL = ["", "大量ゲット！", "超・大量！", "伝説級！"] as const;
+const SHAKE = [
+  { x: [0, -10, 9, -7, 6, -3, 0], y: [0, 4, -4, 3, -2, 0, 0] },
+  { x: [0, -18, 16, -14, 11, -7, 4, 0], y: [0, 8, -9, 6, -5, 3, -1, 0] },
+  { x: [0, -28, 26, -22, 18, -12, 8, -4, 0], y: [0, 14, -15, 11, -9, 6, -3, 1, 0] },
+  { x: [0, -36, 34, -30, 26, -20, 14, -8, 4, 0], y: [0, 20, -22, 16, -13, 9, -6, 3, -1, 0] },
+] as const;
 
 const REASON_TEXT: Record<MatchReason, string> = {
   suit: "同じマーク！",
@@ -62,6 +72,22 @@ export default function GameTable({ view, reactions }: { view: RoomView; reactio
     setClockOffset(view.serverNow - Date.now());
   }, [view.serverNow]);
 
+  // ---- 場の危険度 ----
+  const heat = heatLevel(view.pile.length);
+  const heatRef = useRef(heat);
+  const pileLenRef = useRef(view.pile.length);
+  useEffect(() => {
+    pileLenRef.current = view.pile.length;
+  }, [view.pile.length]);
+  useEffect(() => {
+    const prev = heatRef.current;
+    heatRef.current = heat;
+    if (heat > prev && heat >= 2) {
+      const t = setTimeout(() => sfx.alarm(heat), 450);
+      return () => clearTimeout(t);
+    }
+  }, [heat]);
+
   // ---- アクションごとの演出と効果音 ----
   const lastSeq = useRef<number | null>(view.lastAction?.seq ?? null);
   useEffect(() => {
@@ -76,13 +102,20 @@ export default function GameTable({ view, reactions }: { view: RoomView; reactio
       return;
     }
     sfx.flip();
-    const t1 = setTimeout(() => sfx.place(), 380);
+    const pileLen = pileLenRef.current;
+    const t1 = setTimeout(() => {
+      sfx.place();
+      // 場が危ない状態でカードが置かれたら心音
+      if (!a.matched && heatLevel(pileLen) >= 3) sfx.heartbeat(heatLevel(pileLen));
+    }, 380);
     let t2: ReturnType<typeof setTimeout> | undefined;
     if (a.matched) {
+      const tier = takeTier(pileLen - 1);
       t2 = setTimeout(() => {
         sfx.oink();
-        if (scope.current) animate(scope.current, { x: [0, -10, 9, -7, 6, -3, 0], y: [0, 4, -4, 3, -2, 0, 0] }, { duration: 0.5 });
-        if (a.by === me) navigator.vibrate?.([60, 40, 120]);
+        if (tier > 0) sfx.boom(tier);
+        if (scope.current) animate(scope.current, SHAKE[tier], { duration: 0.5 + tier * 0.25 });
+        if (a.by === me) navigator.vibrate?.(tier >= 2 ? [200, 60, 300, 60, 500] : tier === 1 ? [120, 50, 220] : [60, 40, 120]);
       }, 560);
     }
     return () => {
@@ -111,7 +144,7 @@ export default function GameTable({ view, reactions }: { view: RoomView; reactio
   }, [banner]);
   useEffect(() => {
     if (!gain) return;
-    const t = setTimeout(() => setGain(null), 1700);
+    const t = setTimeout(() => setGain(null), 1700 + takeTier(gain.count) * 900);
     return () => clearTimeout(t);
   }, [gain]);
 
@@ -207,7 +240,7 @@ export default function GameTable({ view, reactions }: { view: RoomView; reactio
       </header>
 
       <div className="stage-wrap">
-        <div className="stage" ref={scope}>
+        <div className={`stage heat-${heat}`} ref={scope}>
           <div className="table-rim" />
           <div className="table-felt">
             <div className="table-emblem">
@@ -216,6 +249,7 @@ export default function GameTable({ view, reactions }: { view: RoomView; reactio
               しっぽ
             </div>
           </div>
+          <div className="heat-aura" />
 
           <AnimatePresence custom={exitTarget}>
             {view.tail.map((slot) => (
@@ -237,7 +271,7 @@ export default function GameTable({ view, reactions }: { view: RoomView; reactio
             {view.pile.length >= 2 && !view.taking && (
               <motion.div
                 key="pc"
-                className={`pile-count ${view.pile.length >= 8 ? "hot" : ""}`}
+                className={`pile-count heat-${heat}`}
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, scale: 0.6 }}
@@ -245,10 +279,12 @@ export default function GameTable({ view, reactions }: { view: RoomView; reactio
                 場に<motion.b key={view.pile.length} initial={{ scale: 1.8 }} animate={{ scale: 1 }} className="inline-block">
                   {view.pile.length}
                 </motion.b>
-                枚{view.pile.length >= 8 ? " 🔥" : ""}
+                枚{HEAT_LABEL[heat] && ` ${HEAT_LABEL[heat]}`}
               </motion.div>
             )}
           </AnimatePresence>
+
+          {heat >= 3 && <Embers level={heat} />}
 
           {view.players.map((p) => (
             <Seat
@@ -262,6 +298,7 @@ export default function GameTable({ view, reactions }: { view: RoomView; reactio
               total={view.settings.turnSeconds * 1000}
               clockOffset={clockOffset}
               reactions={reactions.filter((r) => r.playerId === p.id)}
+              fire={gain?.by === p.id ? takeTier(gain.count) : 0}
             />
           ))}
 
@@ -269,14 +306,14 @@ export default function GameTable({ view, reactions }: { view: RoomView; reactio
             {gain && seatPos.get(gain.by) && (
               <motion.div
                 key={gain.seq}
-                className="float-gain"
+                className={`float-gain tier-${takeTier(gain.count)}`}
                 style={{ left: `${seatPos.get(gain.by)!.x}%`, top: `${seatPos.get(gain.by)!.y}%` }}
                 initial={{ opacity: 0, scale: 0.3, y: 0 }}
                 animate={{ opacity: 1, scale: 1, y: -50 }}
                 exit={{ opacity: 0, y: -80 }}
                 transition={{ type: "spring", stiffness: 300, damping: 14, delay: 0.35 }}
               >
-                +{gain.count}枚
+                +{gain.count}枚{takeTier(gain.count) > 0 && <small>{TIER_LABEL[takeTier(gain.count)]}</small>}
               </motion.div>
             )}
           </AnimatePresence>
@@ -304,6 +341,9 @@ export default function GameTable({ view, reactions }: { view: RoomView; reactio
           <AnimatePresence>
             {view.taking && <Splash key="splash" reason={view.taking.reason} name={nameOf(view.taking.by)} isMe={view.taking.by === me} count={view.pile.length - 1} />}
           </AnimatePresence>
+          {view.taking && takeTier(view.pile.length - 1) > 0 && (
+            <Boom key={`boom-${view.lastAction?.seq}`} tier={takeTier(view.pile.length - 1)} target={seatPos.get(view.taking.by)} />
+          )}
 
           <AnimatePresence>
             {banner && (
@@ -334,6 +374,8 @@ export default function GameTable({ view, reactions }: { view: RoomView; reactio
         }}
       />
 
+      <div className={`heat-vignette ${heat >= 3 && view.phase !== "ended" ? `on-${heat}` : ""}`} />
+      {view.taking && takeTier(view.pile.length - 1) >= 2 && <BoomScreen key={`bs-${view.lastAction?.seq}`} tier={takeTier(view.pile.length - 1)} />}
       {view.phase === "ended" && view.results && <Results view={view} />}
     </div>
   );
@@ -448,6 +490,7 @@ function Seat({
   total,
   clockOffset,
   reactions,
+  fire,
 }: {
   player: PublicPlayer;
   pos: Pos;
@@ -458,6 +501,7 @@ function Seat({
   total: number;
   clockOffset: number;
   reactions: Reaction[];
+  fire: number;
 }) {
   return (
     <div
@@ -465,6 +509,18 @@ function Seat({
       style={{ left: `${pos.x}%`, top: `${pos.y}%` }}
     >
       <div className="seat-av">
+        <AnimatePresence>
+          {fire > 0 && (
+            <motion.span
+              key="fire"
+              className={`seat-fire t${fire}`}
+              initial={{ opacity: 0, scale: 0.4 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 1.3 }}
+              transition={{ delay: 0.3 }}
+            />
+          )}
+        </AnimatePresence>
         {turn && deadline && total > 0 && <TimerRing key={deadline} deadline={deadline} total={total} clockOffset={clockOffset} />}
         <motion.span
           animate={turn ? { y: [0, -6, 0], rotate: [0, -6, 6, 0] } : { y: 0, rotate: 0 }}
@@ -534,25 +590,41 @@ function TimerRing({ deadline, total, clockOffset }: { deadline: number; total: 
 // ------------------------------------------------------------
 
 function Splash({ reason, name, isMe, count }: { reason: MatchReason; name: string; isMe: boolean; count: number }) {
+  const tier = takeTier(count);
   return (
-    <motion.div className="splash" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.25 } }}>
+    <motion.div className={`splash tier-${tier}`} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.25 } }}>
       <motion.div className="splash-burst" initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ delay: 0.5, type: "spring", stiffness: 200, damping: 12 }} />
       <div className="relative flex flex-col items-center">
         <motion.div
           initial={{ scale: 0, y: 40, rotate: -30 }}
           animate={{ scale: 1, y: 0, rotate: [0, -10, 10, 0] }}
           transition={{ delay: 0.5, type: "spring", stiffness: 380, damping: 10 }}
-          style={{ width: "22cqmin" }}
+          style={{ width: `${22 + tier * 5}cqmin` }}
         >
           <Pig size="100%" mood="shock" />
         </motion.div>
+        {tier > 0 && (
+          <motion.div
+            className="splash-tier"
+            initial={{ scaleX: 0, opacity: 0 }}
+            animate={{ scaleX: 1, opacity: 1 }}
+            transition={{ delay: 0.75, type: "spring", stiffness: 400, damping: 18 }}
+          >
+            {count}枚 {TIER_LABEL[tier]}
+          </motion.div>
+        )}
         <motion.div
           className="splash-text"
-          initial={{ scale: 3, opacity: 0, rotate: -15 }}
-          animate={{ scale: 1, opacity: 1, rotate: -6 }}
-          transition={{ delay: 0.55, type: "spring", stiffness: 500, damping: 13 }}
+          style={{ fontSize: `${[13, 15, 16, 12.5][tier]}cqmin` }}
+          initial={{ scale: 3 + tier, opacity: 0, rotate: -15 }}
+          animate={tier >= 2 ? { scale: [null, 1, 1.08, 1], opacity: 1, rotate: [null, -6, -4, -6] } : { scale: 1, opacity: 1, rotate: -6 }}
+          transition={
+            tier >= 2
+              ? { delay: 0.55, duration: 0.6, scale: { delay: 0.55, duration: 0.6, repeat: Infinity, repeatType: "mirror" } }
+              : { delay: 0.55, type: "spring", stiffness: 500, damping: 13 }
+          }
         >
-          ブヒッ！
+          {TIER_TEXT[tier]}
         </motion.div>
         <motion.div className="splash-sub" initial={{ y: 20, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: 0.75 }}>
           {REASON_TEXT[reason]} {isMe ? "あなた" : name} が {count}枚 ゲット…
@@ -699,5 +771,120 @@ function HandCard({
     >
       <CardBack />
     </motion.div>
+  );
+}
+
+// ------------------------------------------------------------
+// 危険度・爆発の演出
+// ------------------------------------------------------------
+
+const EMBERS = Array.from({ length: 16 }, (_, i) => ({
+  x: 34 + ((i * 37) % 32),
+  s: 0.8 + ((i * 7) % 5) * 0.3,
+  d: 1.4 + ((i * 13) % 7) * 0.18,
+  delay: -((i * 0.29) % 2),
+  drift: ((i * 23) % 13) - 6,
+}));
+
+function Embers({ level }: { level: number }) {
+  const list = level >= 4 ? EMBERS : EMBERS.slice(0, 9);
+  return (
+    <div className="embers" aria-hidden>
+      {list.map((e, i) => (
+        <span
+          key={i}
+          className="ember"
+          style={
+            {
+              "--x": `${e.x}%`,
+              "--s": `${e.s}cqmin`,
+              "--d": `${level >= 4 ? e.d * 0.7 : e.d}s`,
+              "--delay": `${e.delay}s`,
+              "--drift": `${e.drift}cqmin`,
+            } as CSSProperties
+          }
+        />
+      ))}
+    </div>
+  );
+}
+
+const DEBRIS = Array.from({ length: 18 }, (_, i) => {
+  const a = (i / 18) * Math.PI * 2 + ((i * 7) % 5) * 0.08;
+  const r = 38 + ((i * 11) % 5) * 9;
+  return { x: Math.cos(a) * r, y: Math.sin(a) * r, rot: ((i * 97) % 720) - 360 };
+});
+const PIGS = Array.from({ length: 22 }, (_, i) => ({
+  x: (i * 41) % 100,
+  s: 4 + ((i * 7) % 4) * 1.6,
+  d: 1.6 + ((i * 13) % 6) * 0.22,
+  delay: ((i * 0.17) % 1.2) + 0.6,
+  rot: ((i * 53) % 120) - 60,
+}));
+
+/** 大量引き取りの爆発（tier 1: 衝撃波 / 2: 破片が飛び散って引き取った人へ / 3: さらに多重衝撃波） */
+function Boom({ tier, target }: { tier: number; target?: Pos }) {
+  return (
+    <div className="boom-layer" aria-hidden>
+      {Array.from({ length: tier }, (_, i) => (
+        <motion.div
+          key={`w${i}`}
+          className="shockwave"
+          initial={{ scale: 0.2, opacity: 1 }}
+          animate={{ scale: 6 + i * 1.5, opacity: 0 }}
+          transition={{ delay: 0.56 + i * 0.16, duration: 0.9, ease: "easeOut" }}
+        />
+      ))}
+      {tier >= 2 &&
+        DEBRIS.map((d, i) => (
+          <motion.div
+            key={`d${i}`}
+            className="debris"
+            style={{ x: "-50%", y: "-50%" }}
+            initial={{ left: "50%", top: "50%", rotate: 0, scale: 1.4, opacity: 0 }}
+            animate={{
+              left: ["50%", `${50 + d.x}%`, `${target ? target.x : 50 + d.x}%`],
+              top: ["50%", `${50 + d.y}%`, `${target ? target.y : 50 + d.y}%`],
+              rotate: [0, d.rot, d.rot * 1.5],
+              scale: [1.4, 1.2, 0.3],
+              opacity: [1, 1, 0],
+            }}
+            transition={{ delay: 0.58, duration: 1.6 + tier * 0.3, times: [0, 0.4, 1], ease: "easeOut" }}
+          >
+            <CardBack />
+          </motion.div>
+        ))}
+    </div>
+  );
+}
+
+/** 画面全体の閃光とぶたの雨（ステージの揺れの影響を受けないように外に置く） */
+function BoomScreen({ tier }: { tier: number }) {
+  return (
+    <>
+      {tier >= 2 && (
+        <motion.div
+          className="boom-flash"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: [0, 0.95, 0.5, 0] }}
+          transition={{ delay: 0.56, duration: 0.7, times: [0, 0.08, 0.35, 1] }}
+        />
+      )}
+      {tier >= 3 && (
+        <div className="pig-rain" aria-hidden>
+          {PIGS.map((p, i) => (
+            <motion.span
+              key={i}
+              style={{ left: `${p.x}%`, "--s": `${p.s}vmin` } as CSSProperties}
+              initial={{ y: 0, rotate: 0 }}
+              animate={{ y: "125vh", rotate: p.rot * 4 }}
+              transition={{ delay: p.delay, duration: p.d, ease: "easeIn" }}
+            >
+              🐷
+            </motion.span>
+          ))}
+        </div>
+      )}
+    </>
   );
 }

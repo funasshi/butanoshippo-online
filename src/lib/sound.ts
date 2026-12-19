@@ -114,6 +114,26 @@ function grunt(t: number, base: number, dur: number) {
   lfo.stop(t + dur + 0.05);
 }
 
+
+/** 低音のドーン（ローパスノイズ＋サブベースの急降下） */
+function boomAt(t: number, intensity: number) {
+  const c = ac();
+  if (!c || !master) return;
+  const dur = 0.6 + intensity * 0.5;
+  const src = c.createBufferSource();
+  src.buffer = noiseBuffer(c, dur + 0.1);
+  const lp = c.createBiquadFilter();
+  lp.type = "lowpass";
+  lp.frequency.setValueAtTime(1800 + intensity * 600, t);
+  lp.frequency.exponentialRampToValueAtTime(90, t + dur);
+  const g = c.createGain();
+  env(g, t, 0.7 + intensity * 0.15, 0.005, dur);
+  src.connect(lp).connect(g).connect(master);
+  src.start(t);
+  tone(110 + intensity * 10, t, dur * 0.9, "sine", 0.55, 28);
+  tone(55, t + 0.02, dur, "triangle", 0.3, 22);
+}
+
 const now = () => ac()?.currentTime ?? 0;
 
 export const sfx = {
@@ -142,6 +162,32 @@ export const sfx = {
     const t = now();
     for (let i = 0; i < 9; i++) swish(t + i * 0.045 + Math.random() * 0.015, 0.05, 2800 + Math.random() * 1600, 0.14);
     tone(900, t + 0.48, 0.05, "triangle", 0.06);
+  },
+  /** 大量引き取りの爆発音。intensity: 1〜3 */
+  boom(intensity: number) {
+    const t = now();
+    boomAt(t, intensity);
+    if (intensity >= 2) boomAt(t + 0.18, intensity - 1);
+    if (intensity >= 3) {
+      boomAt(t + 0.42, 1);
+      [392, 523.25, 659.25, 783.99].forEach((f, i) => tone(f, t + 0.7 + i * 0.09, 0.3, "square", 0.07));
+    }
+  },
+  /** 心音（ドクン） */
+  heartbeat(level: number) {
+    const t = now();
+    const p = 0.25 + level * 0.08;
+    tone(70, t, 0.12, "sine", p, 42);
+    tone(64, t + 0.17, 0.16, "sine", p * 0.8, 38);
+  },
+  /** 危険度が上がったときの警報 */
+  alarm(level: number) {
+    const t = now();
+    const n = level >= 4 ? 3 : level >= 3 ? 2 : 1;
+    for (let i = 0; i < n; i++) {
+      tone(880, t + i * 0.26, 0.11, "square", 0.07);
+      tone(660, t + i * 0.26 + 0.12, 0.11, "square", 0.07);
+    }
   },
   turn() {
     const t = now();

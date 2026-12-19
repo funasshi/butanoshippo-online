@@ -1,6 +1,7 @@
 // ルーム管理（すべてメモリ上。DBは使わない）
 import { randomInt, randomUUID } from "node:crypto";
 import type { Server, Socket } from "socket.io";
+import { takeTier } from "../game/cards";
 import { Game } from "../game/engine";
 import {
   AVATARS,
@@ -38,7 +39,8 @@ interface Player {
   leaveTimer?: NodeJS.Timeout;
 }
 
-const TAKE_DELAY_MS = 1600;
+/** 引き取り演出の長さ。大量に引き取るほど派手な演出を見せるため長くする */
+const TAKE_DELAY_MS = [1600, 2100, 2800, 3500] as const;
 const OFFLINE_AUTO_MS = 4000;
 const LOBBY_GRACE_MS = 30_000;
 const ROOM_IDLE_MS = 15 * 60_000;
@@ -270,7 +272,7 @@ class Room {
       this.takeTimer = setTimeout(() => {
         g.resolveTake();
         this.afterAction();
-      }, TAKE_DELAY_MS);
+      }, TAKE_DELAY_MS[takeTier(g.pile.length - 1)]);
     } else if (g.isOver) {
       this.results = g.results();
     } else {

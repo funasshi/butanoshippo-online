@@ -39,3 +39,13 @@ export function sortHand(cards: Card[]): Card[] {
   const order: Record<Suit, number> = { S: 0, H: 1, D: 2, C: 3 };
   return [...cards].sort((a, b) => order[a.suit] - order[b.suit] || a.rank - b.rank);
 }
+
+/** 場の危険度（0〜4）。場の枚数が増えるほど演出が激しくなる */
+export function heatLevel(pileCount: number): 0 | 1 | 2 | 3 | 4 {
+  return pileCount >= 11 ? 4 : pileCount >= 8 ? 3 : pileCount >= 5 ? 2 : pileCount >= 3 ? 1 : 0;
+}
+
+/** 引き取り枚数の段階（0: 通常 / 1: 5枚〜 / 2: 10枚〜 / 3: 15枚〜） */
+export function takeTier(taken: number): 0 | 1 | 2 | 3 {
+  return taken >= 15 ? 3 : taken >= 10 ? 2 : taken >= 5 ? 1 : 0;
+}
