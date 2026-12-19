@@ -1,0 +1,89 @@
+name: Deploy to Cloud Run
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# 同時に2つデプロイが走らないように（後から来たものは前の完了を待つ）
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write # Workload Identity 連携でキーなしログインするため
+
+env:
+  PROJECT_ID: dokugaku-no-mori-stg
+  REGION: asia-northeast1
+  SERVICE: butanoshippo-online
+  IMAGE: asia-northeast1-docker.pkg.dev/dokugaku-no-mori-stg/butanoshippo/app
+  WIF_PROVIDER: projects/443325008724/locations/global/workloadIdentityPools/github/providers/butanoshippo
+  DEPLOYER_SA: butanoshippo-deployer@dokugaku-no-mori-stg.iam.gserviceaccount.com
+  RUNTIME_SA: butanoshippo-runtime@dokugaku-no-mori-stg.iam.gserviceaccount.com
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Typecheck
+        run: npx next typegen && npm run typecheck
+      - run: npm run lint
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ env.WIF_PROVIDER }}
+          service_account: ${{ env.DEPLOYER_SA }}
+
+      - uses: google-github-actions/setup-gcloud@v3
+
+      - name: Configure Docker for Artifact Registry
+        run: gcloud auth configure-docker ${{ env.REGION }}-docker.pkg.dev --quiet
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Build and push image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:${{ github.sha }}
+            ${{ env.IMAGE }}:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # 状態はメモリ上なので必ず1台に集める（max-instances=1）。誰も遊んでいなければ0台
+      - name: Deploy to Cloud Run
+        run: |
+          gcloud run deploy "$SERVICE" \
+            --project "$PROJECT_ID" \
+            --region "$REGION" \
+            --image "$IMAGE:${{ github.sha }}" \
+            --service-account "$RUNTIME_SA" \
+            --min-instances 0 \
+            --max-instances 1 \
+            --concurrency 1000 \
+            --timeout 3600 \
+            --session-affinity \
+            --cpu 1 \
+            --memory 512Mi \
+            --labels app=butanoshippo \
+            --quiet
+
+      - name: Show URL
+        run: gcloud run services describe "$SERVICE" --project "$PROJECT_ID" --region "$REGION" --format='value(status.url)'
