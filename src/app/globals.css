@@ -579,8 +579,9 @@ body {
 }
 .stage {
   position: relative;
-  width: min(100cqw, 100cqh);
-  height: min(100cqw, 100cqh);
+  /* 横幅で決まるとき（縦長スマホ）は、端の席のバッジや名前が切れないよう左右に余白を残す */
+  width: min(92cqw, 100cqh);
+  height: min(92cqw, 100cqh);
   container-type: size;
 }
 
@@ -807,7 +808,7 @@ body {
 }
 .seat-name {
   margin-top: -1.2cqmin;
-  max-width: 160%;
+  max-width: 140%;
   padding: 0.35cqmin 1.3cqmin;
   border-radius: 999px;
   background: rgba(20, 8, 14, 0.82);
@@ -857,6 +858,11 @@ body {
   translate: -50% 0;
   font-size: 3cqmin;
   filter: drop-shadow(0 0.2cqmin 0.2cqmin rgba(0, 0, 0, 0.4));
+}
+.seat-bubble.down {
+  bottom: auto;
+  top: 70%;
+  z-index: 2;
 }
 .seat-bubble {
   position: absolute;

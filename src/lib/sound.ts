@@ -14,18 +14,46 @@ function ac(): AudioContext | null {
   if (!ctx) {
     const C = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     if (!C) return null;
+    // 効果音は「環境音」扱い: iPhone のマナーモードでは鳴らさず、裏で流れている音楽も止めない（Safari 17+ の Audio Session API）
+    const session = (navigator as unknown as { audioSession?: { type: string } }).audioSession;
+    if (session) {
+      try {
+        session.type = "ambient";
+      } catch {
+        /* 非対応なら無視 */
+      }
+    }
     ctx = new C();
     master = ctx.createGain();
     master.gain.value = muted ? 0 : 0.55;
     master.connect(ctx.destination);
   }
-  if (ctx.state === "suspended") void ctx.resume();
+  if (ctx.state !== "running") void ctx.resume().catch(() => {});
   return ctx;
 }
 
-/** 最初のユーザー操作で AudioContext を起こす */
+/**
+ * ユーザー操作の中で AudioContext を起こす。
+ * iOS は操作中に音を1つ鳴らさないと解禁されないことがあるので、無音を1サンプル再生する。
+ */
 export function unlockAudio() {
-  ac();
+  const c = ac();
+  if (!c) return;
+  const src = c.createBufferSource();
+  src.buffer = c.createBuffer(1, 1, c.sampleRate);
+  src.connect(c.destination);
+  src.start(0);
+}
+
+// どこをタップしても音を解禁する。アプリ切替などで止まった（suspended / interrupted）場合も次の操作で復帰させる
+if (typeof window !== "undefined") {
+  const onGesture = () => {
+    if (!ctx || ctx.state !== "running") unlockAudio();
+  };
+  for (const ev of ["pointerdown", "touchend", "keydown"]) window.addEventListener(ev, onGesture, { capture: true, passive: true });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && ctx && ctx.state !== "running") void ctx.resume().catch(() => {});
+  });
 }
 
 export function isMuted() {

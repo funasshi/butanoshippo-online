@@ -503,6 +503,8 @@ function Seat({
   reactions: Reaction[];
   fire: number;
 }) {
+  // 上の方の席は、リアクションを上に飛ばすとヘッダーに隠れるので下向きに出す
+  const down = pos.y < 30;
   return (
     <div
       className={`seat ${me ? "me" : ""} ${turn ? "turn" : ""} ${player.online ? "" : "offline"}`}
@@ -542,10 +544,10 @@ function Seat({
           {reactions.map((r, i) => (
             <motion.span
               key={r.id}
-              className="seat-bubble"
-              initial={{ opacity: 0, y: 10, x: "-50%", scale: 0.3 }}
-              animate={{ opacity: 1, y: -40 - i * 6, x: `${-50 + (i % 3) * 30 - 30}%`, scale: 1 }}
-              exit={{ opacity: 0, y: -90, scale: 0.8 }}
+              className={`seat-bubble ${down ? "down" : ""}`}
+              initial={{ opacity: 0, y: down ? -10 : 10, x: "-50%", scale: 0.3 }}
+              animate={{ opacity: 1, y: down ? 40 + i * 6 : -40 - i * 6, x: `${-50 + (i % 3) * 30 - 30}%`, scale: 1 }}
+              exit={{ opacity: 0, y: down ? 90 : -90, scale: 0.8 }}
               transition={{ type: "spring", stiffness: 260, damping: 14 }}
             >
               {r.emoji}
