@@ -10,21 +10,16 @@ export interface Card {
   rank: number;
 }
 
-/** suit: 同じマークのみ / suitOrRank: 同じマーク or 同じ数字（ローカルルール） */
-export type RuleMode = "suit" | "suitOrRank";
-
 export interface Settings {
-  rule: RuleMode;
   /** 1手の持ち時間（秒）。0 = 無制限 */
   turnSeconds: number;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  rule: "suitOrRank",
   turnSeconds: 20,
 };
 
-/** 1人あたりの手数の上限。全員がこの手数を終えたらゲーム終了 */
+/** 周回数の上限（1周 = 全員が1手ずつ）。この周回を終えたらゲーム終了 */
 export const MOVES_PER_PLAYER = 100;
 
 export const MIN_PLAYERS = 2;
@@ -91,7 +86,7 @@ export interface PublicRoomState {
   /** 引き取り演出中の情報 */
   taking: { by: string; reason: MatchReason } | null;
   results: ResultRow[] | null;
-  /** 何手目か（1人あたり。1始まり）と上限 */
+  /** いま何周目か（1始まり）と上限 */
   turnNo: number;
   moveLimit: number;
   /** 終了理由 */

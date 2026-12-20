@@ -195,6 +195,13 @@ export default function GameTable({ view, reactions }: { view: RoomView; reactio
   const tailClickable = myTurn && !sending && view.hand.length === 0;
 
   const turnPlayer = view.turnPlayerId ? playersById.get(view.turnPlayerId) : undefined;
+  // 王冠は「いまの1位」（手札がいちばん少ない人。同数なら全員）。全員同じ枚数のうちは出さない
+  const leaderIds = useMemo(() => {
+    const counts = view.players.map((p) => p.handCount);
+    const min = Math.min(...counts);
+    if (view.phase === "lobby" || counts.every((c) => c === min)) return new Set<string>();
+    return new Set(view.players.filter((p) => p.handCount === min).map((p) => p.id));
+  }, [view.players, view.phase]);
   const feed = feedText(view, nameOf);
 
   return (
@@ -292,7 +299,7 @@ export default function GameTable({ view, reactions }: { view: RoomView; reactio
               player={p}
               pos={seatPos.get(p.id)!}
               me={p.id === me}
-              host={p.id === view.hostId}
+              leader={leaderIds.has(p.id)}
               turn={p.id === view.turnPlayerId && view.phase !== "ended"}
               deadline={p.id === view.turnPlayerId ? view.turnDeadline : null}
               total={view.settings.turnSeconds * 1000}
@@ -321,7 +328,6 @@ export default function GameTable({ view, reactions }: { view: RoomView; reactio
           <div className="corner corner-tl">
             <span className="corner-label">へや</span>
             <span className="font-display tracking-widest">{view.roomId}</span>
-            <span className="corner-rule">{view.settings.rule === "suit" ? "マーク一致" : "マーク or 数字"}</span>
           </div>
           <div className="corner corner-tr">
             <span className="corner-label">しっぽ残り</span>
@@ -333,7 +339,7 @@ export default function GameTable({ view, reactions }: { view: RoomView; reactio
                 <motion.b key={view.turnNo} initial={{ scale: 1.6 }} animate={{ scale: 1 }} className="inline-block">
                   {view.turnNo}
                 </motion.b>
-                <span> / {view.moveLimit} 手目</span>
+                <span> / {view.moveLimit} 周</span>
               </span>
             )}
           </div>
@@ -484,7 +490,7 @@ function Seat({
   player,
   pos,
   me,
-  host,
+  leader,
   turn,
   deadline,
   total,
@@ -495,7 +501,8 @@ function Seat({
   player: PublicPlayer;
   pos: Pos;
   me: boolean;
-  host: boolean;
+  /** いまの1位（手札がいちばん少ない） */
+  leader: boolean;
   turn: boolean;
   deadline: number | null;
   total: number;
@@ -530,7 +537,20 @@ function Seat({
         >
           {player.avatar}
         </motion.span>
-        {host && <span className="seat-host">👑</span>}
+        <AnimatePresence>
+          {leader && (
+            <motion.span
+              key="crown"
+              className="seat-crown"
+              initial={{ y: -14, scale: 0, rotate: -30 }}
+              animate={{ y: 0, scale: 1, rotate: 0 }}
+              exit={{ y: -10, scale: 0, opacity: 0 }}
+              transition={{ type: "spring", stiffness: 500, damping: 14 }}
+            >
+              👑
+            </motion.span>
+          )}
+        </AnimatePresence>
         <motion.span
           key={player.handCount}
           className={`seat-count ${player.handCount === 0 ? "zero" : ""}`}

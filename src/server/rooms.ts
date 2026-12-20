@@ -185,7 +185,6 @@ class Room {
 
   updateSettings(sock: Sock, patch: Partial<Settings>) {
     if (!this.isHost(sock) || this.phase !== "lobby") return;
-    if (patch.rule === "suit" || patch.rule === "suitOrRank") this.settings.rule = patch.rule;
     if (typeof patch.turnSeconds === "number" && [0, 10, 20, 30].includes(patch.turnSeconds)) {
       this.settings.turnSeconds = patch.turnSeconds;
     }

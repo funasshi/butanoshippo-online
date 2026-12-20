@@ -75,7 +75,7 @@ export default function Results({ view }: { view: RoomView }) {
             {title}
           </motion.h2>
           <p className="mt-1 text-xs font-black text-[var(--ink-2)]">
-            {view.endReason === "limit" ? `全員が${view.moveLimit}手を終えました・` : view.endReason === "tail" ? "しっぽがなくなりました・" : ""}
+            {view.endReason === "limit" ? `${view.moveLimit}周しました・` : view.endReason === "tail" ? "しっぽがなくなりました・" : ""}
             手札が少ない人ほど上位です
           </p>
         </div>

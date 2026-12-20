@@ -1,10 +1,10 @@
-import type { Card, MatchReason, RuleMode, Suit } from "./types";
+import type { Card, MatchReason, Suit } from "./types";
 
 export const SUITS: Suit[] = ["S", "H", "D", "C"];
 
 export const SUIT_SYMBOL: Record<Suit, string> = { S: "♠", H: "♥", D: "♦", C: "♣" };
 export const SUIT_NAME: Record<Suit, string> = { S: "スペード", H: "ハート", D: "ダイヤ", C: "クラブ" };
-/** 4色デッキ：マーク一致ルールで見分けやすくする */
+/** 4色デッキ：マークを見分けやすくする */
 export const SUIT_COLOR: Record<Suit, string> = {
   S: "#1e2235",
   H: "#e0245e",
@@ -20,15 +20,11 @@ export function cardLabel(c: Pick<Card, "suit" | "rank">): string {
   return `${SUIT_SYMBOL[c.suit]}${rankLabel(c.rank)}`;
 }
 
-/** 場の一番上と比べて引き取りになるか */
-export function matchReason(
-  top: Pick<Card, "suit" | "rank"> | undefined,
-  card: Pick<Card, "suit" | "rank">,
-  rule: RuleMode,
-): MatchReason | null {
+/** 場の一番上と比べて引き取りになるか（同じマーク or 同じ数字） */
+export function matchReason(top: Pick<Card, "suit" | "rank"> | undefined, card: Pick<Card, "suit" | "rank">): MatchReason | null {
   if (!top) return null;
   const suit = top.suit === card.suit;
-  const rank = rule === "suitOrRank" && top.rank === card.rank;
+  const rank = top.rank === card.rank;
   if (suit && rank) return "both";
   if (suit) return "suit";
   if (rank) return "rank";

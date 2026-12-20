@@ -32,6 +32,9 @@ async function main() {
       [a, "A"],
       [b, "B"],
     ] as const) {
+      // 操作が拒否されたら内容を出す（拒否されると自分の番のまま止まるため）
+      s.on("toast", (m) => console.log("toast", name, m));
+      s.on("disconnect", (why) => console.log("disconnect", name, why));
       s.on("room:state", (v) => {
         views.set(s, v);
         // 裏向きカードに中身が漏れていないか
@@ -63,15 +66,35 @@ async function main() {
   await join(a, "A");
   await join(b, "B");
   a.emit("room:addBot");
-  a.emit("room:settings", { turnSeconds: 0, rule: "suitOrRank" });
+  a.emit("room:settings", { turnSeconds: 0 });
   await new Promise((r) => setTimeout(r, 200));
   const lobby = views.get(b)!;
   assert.equal(lobby.players.length, 3);
   assert.equal(lobby.settings.turnSeconds, 0);
   // ホスト以外は設定を変えられない
-  b.emit("room:settings", { rule: "suit" });
+  b.emit("room:settings", { turnSeconds: 30 });
   await new Promise((r) => setTimeout(r, 100));
-  assert.equal(views.get(a)!.settings.rule, "suitOrRank");
+  assert.equal(views.get(a)!.settings.turnSeconds, 0);
+
+  // 自分の番のまま3秒以上状態が変わらなければ、もう一度出す
+  const lastSeen = new Map<S, { key: string; at: number }>();
+  const retry = setInterval(() => {
+    for (const s of [a, b]) {
+      const v = views.get(s);
+      if (!v || v.phase !== "playing" || v.turnPlayerId !== v.you) continue;
+      const key = `${v.lastAction?.seq}:${v.handSeq}`;
+      const seen = lastSeen.get(s);
+      if (!seen || seen.key !== key) {
+        lastSeen.set(s, { key, at: Date.now() });
+        continue;
+      }
+      if (Date.now() - seen.at < 3000) continue;
+      console.log("retry", s === a ? "A" : "B", key);
+      seen.at = Date.now();
+      if (v.hand.length > 0) s.emit("game:hand", v.hand[Math.floor(Math.random() * v.hand.length)].id);
+      else s.emit("game:flip", v.tail[Math.floor(Math.random() * v.tail.length)].id);
+    }
+  }, 1000);
 
   a.emit("room:start");
   const timeout = setTimeout(() => {
@@ -80,6 +103,7 @@ async function main() {
   }, 900_000);
   await done;
   clearTimeout(timeout);
+  clearInterval(retry);
 
   const v = ended! as RoomView;
   const total = v.players.reduce((n, p) => n + p.handCount, 0) + v.pile.length + v.tail.length;

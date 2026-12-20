@@ -851,12 +851,13 @@ body {
     0 0.35cqmin 0 #0b6b47,
     0 0 0 0.3cqmin #fff;
 }
-.seat-host {
+.seat-crown {
   position: absolute;
-  top: -13%;
+  top: -24%;
   left: 50%;
-  translate: -50% 0;
-  font-size: 3cqmin;
+  margin-left: -2.2cqmin;
+  font-size: 4.4cqmin;
+  line-height: 1;
   filter: drop-shadow(0 0.2cqmin 0.2cqmin rgba(0, 0, 0, 0.4));
 }
 .seat-bubble.down {
@@ -1018,15 +1019,6 @@ body {
 .corner-turn.hot {
   background: linear-gradient(90deg, #ff4d6d, #ff8a3d);
   color: #fff;
-}
-.corner-rule {
-  align-self: flex-start;
-  margin-top: 0.4cqmin;
-  font-size: 1.8cqmin;
-  padding: 0.3cqmin 1.2cqmin;
-  border-radius: 999px;
-  background: rgba(255, 92, 147, 0.25);
-  box-shadow: inset 0 0 0 1px rgba(255, 155, 189, 0.4);
 }
 
 /* 手札 */

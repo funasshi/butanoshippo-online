@@ -18,16 +18,12 @@ function test(name: string, fn: () => void) {
   console.log(`  ✓ ${name}`);
 }
 
-test("マッチ判定: suit ルールでは数字一致は無視", () => {
-  assert.equal(matchReason({ suit: "H", rank: 3 }, { suit: "S", rank: 3 }, "suit"), null);
-  assert.equal(matchReason({ suit: "H", rank: 3 }, { suit: "H", rank: 9 }, "suit"), "suit");
-});
-
-test("マッチ判定: suitOrRank ルール", () => {
-  assert.equal(matchReason({ suit: "H", rank: 3 }, { suit: "S", rank: 3 }, "suitOrRank"), "rank");
-  assert.equal(matchReason({ suit: "H", rank: 3 }, { suit: "H", rank: 3 }, "suitOrRank"), "both");
-  assert.equal(matchReason({ suit: "H", rank: 3 }, { suit: "C", rank: 4 }, "suitOrRank"), null);
-  assert.equal(matchReason(undefined, { suit: "C", rank: 4 }, "suitOrRank"), null);
+test("マッチ判定: 同じマーク or 同じ数字", () => {
+  assert.equal(matchReason({ suit: "H", rank: 3 }, { suit: "H", rank: 9 }), "suit");
+  assert.equal(matchReason({ suit: "H", rank: 3 }, { suit: "S", rank: 3 }), "rank");
+  assert.equal(matchReason({ suit: "H", rank: 3 }, { suit: "H", rank: 3 }), "both");
+  assert.equal(matchReason({ suit: "H", rank: 3 }, { suit: "C", rank: 4 }), null);
+  assert.equal(matchReason(undefined, { suit: "C", rank: 4 }), null);
 });
 
 test("52枚が配置され、IDは一意", () => {
@@ -42,31 +38,29 @@ test("手番以外は操作できない", () => {
   assert.equal(r.ok, false);
 });
 
-for (const rule of ["suit", "suitOrRank"] as const) {
-  test(`全カードを使い切るまで遊べて、枚数が保存される (${rule})`, () => {
-    for (let seed = 1; seed <= 30; seed++) {
-      const g = new Game(["a", "b", "c"], { ...DEFAULT_SETTINGS, rule }, seeded(seed));
-      let guard = 0;
-      while (!g.isOver && guard++ < 1000) {
-        if (g.taking) {
-          const top = g.pile[g.pile.length - 1];
-          const prev = g.pile[g.pile.length - 2];
-          assert.ok(matchReason(prev, top, rule), "引き取りは一致したときだけ");
-          g.resolveTake();
-          continue;
-        }
-        const r = g.autoMove(g.turnPlayerId!);
-        assert.ok(r.ok);
+test("最後まで遊べて、枚数が保存される", () => {
+  for (let seed = 1; seed <= 30; seed++) {
+    const g = new Game(["a", "b", "c"], DEFAULT_SETTINGS, seeded(seed));
+    let guard = 0;
+    while (!g.isOver && guard++ < 1000) {
+      if (g.taking) {
+        const top = g.pile[g.pile.length - 1];
+        const prev = g.pile[g.pile.length - 2];
+        assert.ok(matchReason(prev, top), "引き取りは一致したときだけ");
+        g.resolveTake();
+        continue;
       }
-      assert.ok(g.isOver);
-      const total = g.tail.length + g.pile.length + [...g.hands.values()].reduce((s, h) => s + h.length, 0);
-      assert.equal(total, 52);
-      const res = g.results();
-      assert.equal(res[0].rank, 1);
-      for (let i = 1; i < res.length; i++) assert.ok(res[i].cards >= res[i - 1].cards);
+      const r = g.autoMove(g.turnPlayerId!);
+      assert.ok(r.ok);
     }
-  });
-}
+    assert.ok(g.isOver);
+    const total = g.tail.length + g.pile.length + [...g.hands.values()].reduce((s, h) => s + h.length, 0);
+    assert.equal(total, 52);
+    const res = g.results();
+    assert.equal(res[0].rank, 1);
+    for (let i = 1; i < res.length; i++) assert.ok(res[i].cards >= res[i - 1].cards);
+  }
+});
 
 test("手札があるときはしっぽからめくれない", () => {
   const g = new Game(["a", "b"], DEFAULT_SETTINGS, seeded(3), 0);
@@ -76,7 +70,7 @@ test("手札があるときはしっぽからめくれない", () => {
 });
 
 test("引き取りでは自分が出した1枚が場に残る", () => {
-  const g = new Game(["a", "b"], { ...DEFAULT_SETTINGS, rule: "suit" }, seeded(4), 0);
+  const g = new Game(["a", "b"], DEFAULT_SETTINGS, seeded(4), 0);
   g.pile.push({ id: "p1", suit: "H", rank: 2, by: "b", from: "tail", dx: 0, dy: 0, rot: 0 });
   g.pile.push({ id: "p2", suit: "S", rank: 5, by: "b", from: "tail", dx: 0, dy: 0, rot: 0 });
   g.hands.get("a")!.push({ id: "x", suit: "S", rank: 9 });

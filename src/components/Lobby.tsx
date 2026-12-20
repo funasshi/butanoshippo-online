@@ -148,24 +148,11 @@ export default function Lobby({ view, toast }: { view: RoomView; toast: (m: stri
           <h2 className="text-lg font-black">ルール</h2>
           {!isHost && <span className="text-xs font-bold text-[var(--ink-2)]">ホストが決めます</span>}
         </div>
-        <div>
-          <span className="label">引き取りになるのは？</span>
-          <div className="seg">
-            <button className={view.settings.rule === "suit" ? "on" : ""} disabled={!isHost} onClick={() => set({ rule: "suit" })}>
-              同じマーク
-              <small>ふつうのルール</small>
-            </button>
-            <button className={view.settings.rule === "suitOrRank" ? "on" : ""} disabled={!isHost} onClick={() => set({ rule: "suitOrRank" })}>
-              マーク or 数字
-              <small>ローカルルール・波乱あり</small>
-            </button>
-          </div>
-        </div>
         <ul className="space-y-1 rounded-2xl bg-[#f6ecdd] p-3 text-xs leading-relaxed font-bold text-[var(--ink-2)]">
           <li>🎴 手札があるときは、必ず手札から出す（裏向きのまま選ぶ）</li>
           <li>🔀 手札は自分の番が来るたびにシャッフル</li>
-          <li>🐷 そろったら、自分が出した1枚を残して場のカードを引き取り</li>
-          <li>🏁 しっぽがなくなるか、全員が{MOVES_PER_PLAYER}手を終えたら終了</li>
+          <li>🐷 場のいちばん上と同じマークか同じ数字なら、自分が出した1枚を残して場のカードを引き取り</li>
+          <li>🏁 しっぽがなくなるか、{MOVES_PER_PLAYER}周したら終了</li>
         </ul>
         <div>
           <span className="label">持ち時間</span>

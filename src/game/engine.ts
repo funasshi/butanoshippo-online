@@ -121,7 +121,7 @@ export class Game {
     return this.endReason !== null;
   }
 
-  /** しっぽがなくなるか、全員が上限の手数を終えたら終了 */
+  /** しっぽがなくなるか、上限の周回を終えたら終了 */
   get endReason(): "tail" | "limit" | null {
     if (this.taking) return null;
     if (this.tail.length === 0) return "tail";
@@ -129,7 +129,7 @@ export class Game {
     return null;
   }
 
-  /** いま何手目か（1人あたり、1始まり） */
+  /** いま何周目か（1始まり） */
   get turnNo(): number {
     return Math.min(this.movesPerPlayer, Math.floor(this.moves / this.order.length) + 1);
   }
@@ -158,7 +158,7 @@ export class Game {
   }
 
   private place(card: Card, by: string, from: PileCard["from"]): MatchReason | null {
-    const matched = matchReason(this.top, card, this.settings.rule);
+    const matched = matchReason(this.top, card);
     this.pile.push({
       ...card,
       by,
